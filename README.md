@@ -4,19 +4,21 @@
 
 **MTKMBOX** · © MT血手哥 · [www.mtkmbox.com](https://www.mtkmbox.com)
 
-**Orange Pi 5 Plus 4GB** · [下载 RC10 镜像 ZIP（876.9 MiB）](https://github.com/mtkmbox-mtbloody/aiyolo-ota/releases/download/opi5plus-v1.0.9-rc10/MTKMBOX-OrangePi5Plus-Bookworm-1.0.9-rc10.zip) · [发布说明与校验值](https://github.com/mtkmbox-mtbloody/MTKMBOX-AI-RK3588-RK3576-VS680-YOLO/releases/tag/opi5plus-v1.0.9-rc10) · [烧录教程](#start)
+**Orange Pi 5 Plus 4GB** · [下载 RC11 镜像 ZIP（876.9 MiB）](https://github.com/mtkmbox-mtbloody/aiyolo-ota/releases/download/opi5plus-v1.0.10-rc11/MTKMBOX-OrangePi5Plus-Bookworm-1.0.10-rc11.zip) · [发布说明与校验值](https://github.com/mtkmbox-mtbloody/MTKMBOX-AI-RK3588-RK3576-VS680-YOLO/releases/tag/opi5plus-v1.0.10-rc11) · [烧录教程](#start)
 
-**RC10 预发布版尚未实板验收，请保留原卡。** 两个发布页共用 [aiyolo-ota 上的完整镜像](https://github.com/mtkmbox-mtbloody/aiyolo-ota/releases/tag/opi5plus-v1.0.9-rc10)，核对 SHA-256 后再烧录。
+**RC11 预发布版尚未实板验收，请保留原卡。** 两个发布页共用 [aiyolo-ota 上的完整镜像](https://github.com/mtkmbox-mtbloody/aiyolo-ota/releases/tag/opi5plus-v1.0.10-rc11)，核对 SHA-256 后再烧录。
 
 | 你的需求 | 选择 |
 | --- | --- |
-| 需要完整复刻 384 B 或 512 B 显示器信息 | **烧录 RC10 完整镜像**。使用备用卡，重新初始化、配对并导入模型。详见[四块 EDID 和电脑侧核对](docs/EDID4.md) |
-| 现有设备只需升级界面、校验和恢复保护 | **beta 在线更新**。RC9 标准版约下载 3.09 MB，保留模型和设置，原内核仍限 256 B |
+| 新装或需要四块 EDID 驱动 | **下载 RC11 完整镜像**。使用备用卡，初始化后重新配对并导入模型。[显示器核对方法](docs/EDID4.md) |
+| 已有 RC3 至 RC10 的 beta 应用 | **在线更新应用**。标准 RC10 约下载 2.65 MB。保留模型及原有设置。使用 RC10 整卡的设备无需重刷 |
 | 自行适配已有板厂系统 | 先读[编译说明](#linux)。应用读取当前驱动能力，其他板型请保留自身内核和设备树 |
+
+新装识别到 RK3588 时默认 3 线程并发、丢弃过期旧帧、推理不限帧。通用 YOLOv8n 需要手动下载和转换，固定为 320×320 INT8。自定义模型推荐先试 320×320。速度优先可试 160×160，小目标可能更容易漏检。
 
 保留[实验性 HDMI 软件环出](docs/HDMI_LOOPOUT.md)，默认关闭。核对上限请打开「硬件 → HDMI 输入 → 显示器信息（EDID）」。能写入更多描述块不保证支持其中的全部显示模式。
 
-[已有设备如何升级](#upgrade) · [RC10 更新日志](docs/RC10-CHANGELOG.txt) · [RC9 旧镜像](https://github.com/mtkmbox-mtbloody/MTKMBOX-AI-RK3588-RK3576-VS680-YOLO/releases/tag/opi5plus-v1.0.8-rc9) · [历史版本](https://github.com/mtkmbox-mtbloody/aiyolo-ota/releases)
+[已有设备如何升级](#upgrade) · [RC11 更新日志](docs/RC11-CHANGELOG.txt) · [RC10 旧镜像](https://github.com/mtkmbox-mtbloody/aiyolo-ota/releases/tag/opi5plus-v1.0.9-rc10) · [历史版本](https://github.com/mtkmbox-mtbloody/aiyolo-ota/releases)
 
 <table>
   <tr>
@@ -55,7 +57,7 @@
 
 | 设备 | 当前支持程度 | 建议路线 |
 | --- | --- | --- |
-| Orange Pi 5 Plus 4GB（RK3588） | RC10 镜像对应板型，本版待实板验收 | 可直接使用下方客户镜像，或在板厂系统上安装应用 |
+| Orange Pi 5 Plus 4GB（RK3588） | RC11 镜像对应板型，本版待实板验收 | 可直接使用下方客户镜像，或在板厂系统上安装应用 |
 | 其他 RK3588 盒子 | 需按板型检查 | 使用各自板厂系统，核对采集接口、驱动、设备树和权限 |
 | VS680 盒子（本教程指搭载 RK3576 的版本）及其他 RK3576 盒子 | 需适配并实板验证 | 保留板厂官方系统，优先按上方 Agent 指引检查平台和适配模型流程 |
 
@@ -81,7 +83,7 @@
 ## 用 MTKMBOX 客户镜像开机
 
 1. 准备 Orange Pi 5 Plus、稳定电源、读卡器和一张可清空的 microSD 卡，建议 32 GB。首次实体配对还需要支持的透传盒子、鼠标及 USB 数据线。
-2. 下载 [MTKMBOX RC10 完整镜像 ZIP（876.9 MiB）](https://github.com/mtkmbox-mtbloody/aiyolo-ota/releases/download/opi5plus-v1.0.9-rc10/MTKMBOX-OrangePi5Plus-Bookworm-1.0.9-rc10.zip)，在[预发布页](https://github.com/mtkmbox-mtbloody/MTKMBOX-AI-RK3588-RK3576-VS680-YOLO/releases/tag/opi5plus-v1.0.9-rc10)核对 ZIP 的 SHA-256。GitHub 自动生成的 Source code 仅含社区源码，无法烧录。
+2. 下载 [MTKMBOX RC11 完整镜像 ZIP（876.9 MiB）](https://github.com/mtkmbox-mtbloody/aiyolo-ota/releases/download/opi5plus-v1.0.10-rc11/MTKMBOX-OrangePi5Plus-Bookworm-1.0.10-rc11.zip)，在[预发布页](https://github.com/mtkmbox-mtbloody/MTKMBOX-AI-RK3588-RK3576-VS680-YOLO/releases/tag/opi5plus-v1.0.10-rc11)核对 ZIP 的 SHA-256。GitHub 自动生成的 Source code 仅含社区源码，无法烧录。
 3. 用支持 ZIP64 的工具解压到能容纳单个 4 GiB 文件的非 FAT32 磁盘。找到 `.img`、`IMAGE-SHA256.txt` 和 `START-HERE.txt`。对 **解压后的 img 文件** 计算 SHA-256，和清单逐字对照。不一致请停止。
 4. 用镜像写入工具选择该 img，再按容量和设备名核对目标卡。**写入会擦除整卡。** 先备份，写完让工具回读校验，安全弹出。电脑提示无法识别 Linux 分区时取消格式化。无需先刷原版 Debian。
 
@@ -106,12 +108,24 @@
 6. **验证画面。** 在「检测」中先选全画面、全部类别，保存并开启检测。在「总览」确认输入分辨率、预览和检测框，再按需缩小区域。若使用 COCO 类别，可在 HDMI 源电脑打开「自动化」里的小车测试，选择 car（类别 2）。人物测试对应 person（类别 0）。自定义模型以其标签表为准。
 7. **验证按键。** 查看硬件页的按键指示是否随按下和松开变化。首次建规则建议选「记录事件」并试运行，在总览的预览下方查看执行日志。仅在授权测试环境启用实际动作。
 
+### 推理性能与模型选择
+
+RC11 在全新安装且识别到 RK3588 时，默认用 3 个线程分别在 NPU 的 0、1、2 核处理不同视频帧，丢弃晚到的过期结果。推理不额外限帧，网页预览上限单独设置。已有配置会保留。识别不到板型或使用其他芯片时，安装脚本保留单线程起点。
+
+- **调整线程**　进入「检测 → 采集与性能」，可选 1、2 或 3 线程、调整帧率上限并保存。加载模型后查看「推理线程（期望 / 实际）」。并发可提高吞吐量，单帧延迟不一定下降。建议用相同的输入、模型和场景对比推理 FPS、延迟和温度。
+- **先试通用模型**　模型库提供按需下载和转换的 [YOLOv8n](https://docs.ultralytics.com/models/yolov8/)，默认测试规格为 320×320、INT8、[COCO 80 类](https://docs.ultralytics.com/datasets/detect/coco/)。新卡需要先准备模型。
+- **优化自己的场景**　在「模型库 → 导入模型」选择针对目标训练的权重。先试 **320×320**，兼顾速度和细节。速度优先可试 **160×160**，但远处或较小的目标更容易漏检。用同一组样例比较漏检、误检和耗时。静态 ONNX 和已编译的 RKNN 需匹配原始尺寸，换尺寸请从源模型重新导出。
+
+已有设备在线升级后保留原设置。如需启用三线程，请到「检测 → 采集与性能」，选择 3 线程和「丢弃过期旧帧」，将「推理帧率上限」拉到最左侧并保存。
+
+如已启用 160×160 模型，回滚到 RC10 或更早版本前请先切回旧版支持的模型（例如 320×320）。回滚应用不会恢复模型和配置。
+
 <a id="linux"></a>
 ## 选择底层系统并检查兼容性
 
 **仅自行编译时需要阅读。** 已有 Linux 的用户先做兼容性检查，无需为了查看网页而重刷系统。
 
-- **原版系统参考**　[Orange Pi 5 Plus 官方下载页](http://www.orangepi.org/html/hardWare/computerAndMicrocontrollers/service-and-support/Orange-Pi-5-plus.html) → Debian Image。RC10 已配套四块 EDID 内核，原版系统单独安装应用时沿用原驱动。底层参考为 Orange Pi 5 Plus Debian 12 Bookworm Server 1.2.2，Linux 6.1.99，ARM64。官网可用版本可能变化。请核对板型及厂商提供的校验信息。此处仅提供入口，不托管原版镜像。原版系统需要自行安装应用，首次登录请按厂商说明修改默认凭据。
+- **原版系统参考**　[Orange Pi 5 Plus 官方下载页](http://www.orangepi.org/html/hardWare/computerAndMicrocontrollers/service-and-support/Orange-Pi-5-plus.html) → Debian Image。RC11 已配套四块 EDID 内核，原版系统单独安装应用时沿用原驱动。底层参考为 Orange Pi 5 Plus Debian 12 Bookworm Server 1.2.2，Linux 6.1.99，ARM64。官网可用版本可能变化。请核对板型及厂商提供的校验信息。此处仅提供入口，不托管原版镜像。原版系统需要自行安装应用，首次登录请按厂商说明修改默认凭据。
 - **同一板型的其他发行版**　先检查内核、设备树、HDMI RX、NPU、RGA 以及串口驱动。相同 CPU 架构不代表这些功能可用。没有验证所有 Ubuntu、Armbian 或其他 Debian 版本。
 - **其他开发板或电脑**　不要刷写 Orange Pi 5 Plus 镜像，也不要直接执行本项目的板端安装脚本。先用模拟模式；移植需适配采集、推理后端、网络管理及启动服务。
 
@@ -214,11 +228,11 @@ systemctl is-active aiyolo-control aiyolo-vision aiyolo-mtkmbox
 <a id="upgrade"></a>
 ## 更新、隐私与开发资料
 
-**原版 RC9 及更早系统只更新应用后，HDMI IN 仍限 256 B。需要完整复刻 384 B 或 512 B 时，请用备用卡烧录 RC10 完整镜像。**
+**原版 RC9 及更早系统只更新应用后，HDMI IN 仍限 256 B。需要完整复刻 384 B 或 512 B 时，请用备用卡烧录 RC11 完整镜像。**
 
-- RC3 至 RC9 的 beta 用户可直接在线更新应用。模型、规则和网络等长期设置保留，更新或重启可能清空临时数据。在「网络与系统 → 系统 → 软件更新」检查更新。安装前保存所需数据、暂停任务并保持供电，完成后刷新页面。
-- 应用更新不改变 SSH 权限。RC4 或更早系统如需授权后完整免密 sudo，请用备用卡烧录 RC10。RC5 及后续系统无需为此重刷。
-- stable 通道不变。RC1 和使用稳定通道的 RC2、v1.0.1 如要试用 RC10，请用备用卡烧录，勿自行更换更新源。新卡需重新配对和导入模型。参阅 [RC10 更新日志](docs/RC10-CHANGELOG.txt)与 [RC9 历史日志](docs/RC9-CHANGELOG.txt)。
+- RC3 至 RC10 的 beta 用户可直接在线更新应用。模型、规则和网络等长期设置保留，更新或重启可能清空临时数据。在「网络与系统 → 系统 → 软件更新」检查更新。安装前保存所需数据、暂停任务并保持供电，完成后刷新页面。
+- 应用更新不改变 SSH 权限。RC4 或更早系统如需授权后完整免密 sudo，请用备用卡烧录 RC11。RC5 及后续系统无需为此重刷。
+- stable 通道不变。RC1 和使用稳定通道的 RC2、v1.0.1 如要试用 RC11，请用备用卡烧录，勿自行更换更新源。新卡需重新配对和导入模型。参阅 [RC11 更新日志](docs/RC11-CHANGELOG.txt)与 [RC10 历史日志](docs/RC10-CHANGELOG.txt)。
 - 客户版 SSH 默认关闭。配对成功的电脑有完整免密 sudo 权限，使用完请关闭并撤销授权。不要分享已初始化的卡、管理凭据、配对信息、完整日志或未脱敏截图。
 - [自动化说明](docs/AUTOMATION.md) · [系统架构](docs/ARCHITECTURE.md) · [插件 SDK](sdk/README.md) · [场景素材](web/track/models/README.md)
 - 问题反馈请发至 mtkmbox@163.com，附版本、板型、系统、复现步骤和期望结果。发送前检查邮件内容及附件。

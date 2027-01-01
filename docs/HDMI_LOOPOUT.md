@@ -18,7 +18,7 @@ Portions created by the Initial Developer are Copyright (c) MT血手哥. All Rig
 
 [返回安装指南](../README.md) · [板端验收](BRINGUP.md)
 
-RC10 完整镜像和 beta 应用均沿用 RC9 的实验性 HDMI 软件环出，默认关闭。RC3 至 RC9 的 beta 用户可按[升级说明](../README.md#upgrade)在线更新应用。原版 RC9 及更早系统只更新应用后，HDMI IN 仍限 256 B。需要完整复刻 384 B 或 512 B 时，请用备用卡烧录 RC10 完整镜像。 参阅[显示器信息核对方法](EDID4.md)。RC10 尚未实板验收。
+RC11 完整镜像和 beta 应用均沿用 RC9 的实验性 HDMI 软件环出，默认关闭。RC3 至 RC10 的 beta 用户可按[升级说明](../README.md#upgrade)在线更新应用。原版 RC9 及更早系统只更新应用后，HDMI IN 仍限 256 B。需要完整复刻 384 B 或 512 B 时，请用备用卡烧录 RC11 完整镜像。 参阅[显示器信息核对方法](EDID4.md)。RC11 尚未实板验收。
 
 参考环境为 Orange Pi 5 Plus（RK3588）和无桌面 Linux。其他开发板需另行核对 HDMI 采集、显示驱动、设备树和权限。
 
@@ -26,7 +26,7 @@ RC10 完整镜像和 beta 应用均沿用 RC9 的实验性 HDMI 软件环出，�
 
 ## 构建支持（自行编译时阅读）
 
-使用 RC9、RC10 镜像或对应版本的官方应用时，可直接跳至[首次接线和启用](#connect)。
+使用 RC9、RC10、RC11 镜像或对应版本的官方应用时，可直接跳至[首次接线和启用](#connect)。
 
 按 [README 的板端构建步骤](../README.md#build)准备环境并配套更新网页、管理服务和视觉服务。视觉服务的 CMake 选项如下。
 
