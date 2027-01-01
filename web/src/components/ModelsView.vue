@@ -177,7 +177,9 @@ const selectedFile = ref<File | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const arch = ref<YoloArch>('yolo26')
 const precision = ref<'fp16' | 'int8'>('int8')
-const inputSize = ref<number>(320)
+const defaultInputSize = 320
+const inputSize = ref(defaultInputSize)
+const fixedInputSize = ref(false)
 const colorOrder = ref<'RGB' | 'BGR'>('RGB')
 const layout = ref<string>('auto')
 const modelId = ref('')
@@ -250,8 +252,9 @@ async function inspectSelectedModel(f: File) {
       if (res.output_layout) layout.value = res.output_layout
       end2end.value = false
     }
-    if (res.input_size && res.input_size >= 192 && res.input_size <= 1280 && res.input_size % 32 === 0) {
+    if (res.input_size && res.input_size >= 160 && res.input_size <= 1280 && res.input_size % 32 === 0) {
       inputSize.value = res.input_size
+      fixedInputSize.value = selectedExt.value === '.onnx' || selectedExt.value === '.rknn'
     }
     if (res.classes && res.classes.length > 0) {
       inspectedClasses.value = res.classes
@@ -308,6 +311,8 @@ function onPickModelFile(ev: Event) {
   classesText.value = ''
   layout.value = 'auto'
   end2end.value = false
+  if (selectedFile.value) inputSize.value = defaultInputSize
+  fixedInputSize.value = false
   selectedFile.value = f
   if (f) {
     const inferred = inferArchFromFilename(f.name)
@@ -338,6 +343,8 @@ function submitConvertUpload() {
     calibration_label: calibrationLabel.value.trim() || undefined,
   })
   selectedFile.value = null
+  inputSize.value = defaultInputSize
+  fixedInputSize.value = false
   rknnCount.value = 0
   inspectedClasses.value = []
   inspectNote.value = ''
@@ -393,8 +400,8 @@ const demoJob = computed(() => props.jobs.find(job => job.model_id === demoId))
   <section v-if="section !== 2" class="card">
     <div class="card-head">
       <div>
-        <h2 class="card-title">跟拍测试 · YOLOv8n</h2>
-        <div class="demo-info">320 × 320 · INT8 · COCO 80 类，含人物（person，类别 0）和小车（car，类别 2）</div>
+        <h2 class="card-title">YOLOv8n · 默认通用模型（按需下载）</h2>
+        <div class="demo-info">固定 320×320 · INT8 · COCO 80 类，含人物（person，类别 0）和小车（car，类别 2）</div>
       </div>
       <template v-if="demoModel">
         <a v-if="isRowActive(demoModel)" class="btn primary" href="./track.html" target="_blank" rel="noopener">打开 3D 小车测试 ↗</a>
@@ -406,6 +413,10 @@ const demoJob = computed(() => props.jobs.find(job => job.model_id === demoId))
         @click="emit('download-official')">
         {{ demoJob?.status === 'running' ? '处理中…' : demoJob?.status === 'failed' ? '重新下载并转换' : '一键下载并转换' }}
       </button>
+    </div>
+    <div class="model-guide">
+      想针对自己的场景优化精度和速度，可在「导入模型」中使用自定义模型。
+      优先试 <strong>320×320</strong>，兼顾精度和速度。更看重速度可试 <strong>160×160</strong>，但可能漏检小目标。
     </div>
     <div v-if="demoModel" class="demo-info">
       {{ isRowActive(demoModel) ? '请在 HDMI 源电脑上打开测试页。人物跟拍沿用当前检测设置，请先在检测页选中人物。' : '已加入模型库。试跑通过后才会切换当前模型。' }}
@@ -472,10 +483,11 @@ const demoJob = computed(() => props.jobs.find(job => job.model_id === demoId))
 
       <div class="field">
         <label>模型输入边长（32 的倍数）</label>
-        <select v-model.number="inputSize" :disabled="rknnCount > 0">
-          <option v-if="![320,416,512,640,736,800,960,1280].includes(inputSize)" :value="inputSize">{{ inputSize }}×{{ inputSize }}</option>
-          <option :value="320">320×320（推荐 · 极致低延迟，3核轻松满帧）</option>
-          <option :value="416">416×416（高帧率高速跟踪推荐）</option>
+        <select v-model.number="inputSize" :disabled="inspectBusy || fixedInputSize || rknnCount > 0">
+          <option v-if="![160,320,416,512,640,736,800,960,1280].includes(inputSize)" :value="inputSize">{{ inputSize }}×{{ inputSize }}</option>
+          <option :value="320">320×320（推荐 · 均衡）</option>
+          <option :value="160">160×160（速度优先）</option>
+          <option :value="416">416×416</option>
           <option :value="512">512×512（速度与小目标均衡）</option>
           <option :value="640">640×640（标准高精度）</option>
           <option :value="736">736×736</option>
@@ -483,6 +495,7 @@ const demoJob = computed(() => props.jobs.find(job => job.model_id === demoId))
           <option :value="960">960×960</option>
           <option :value="1280">1280×1280（超小目标）</option>
         </select>
+        <div class="demo-info">静态 ONNX 和已编译的 RKNN 需匹配原始输入尺寸。要更改尺寸，请从源模型重新导出。</div>
       </div>
 
       <div class="field">
@@ -945,6 +958,7 @@ const demoJob = computed(() => props.jobs.find(job => job.model_id === demoId))
 </template>
 
 <style scoped>
+.model-guide { margin-bottom: 10px; line-height: 1.6; }
 .demo-info { color: var(--text-muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .demo-info a { color: inherit; text-decoration: underline; }
 .demo-info[role="alert"] { color: var(--danger, #e05252); margin-bottom: 6px; }

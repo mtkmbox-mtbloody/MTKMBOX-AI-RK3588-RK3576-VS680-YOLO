@@ -27,12 +27,12 @@
         "use_rga": { "type": "boolean" },
         "use_dmabuf": { "type": "boolean" },
         "buffer_count": { "type": "integer", "minimum": 2, "maximum": 8 },
-        "inference_mode": { "type": "string", "enum": ["single_core", "multi_core"], "description": "single_core 默认单核顺序零竞态最低延迟；multi_core 多核私有上下文并发池" },
-        "worker_threads": { "type": "integer", "minimum": 1, "maximum": 3, "description": "RK3588 NPU 推理线程数（1-3，单核模式下自动锁定为 1）" },
-        "npu_core_mask": { "type": "string", "enum": ["auto", "core0", "core1", "core2", "core0_1", "core0_1_2", "core012"] },
-        "out_of_order_policy": { "type": "string", "enum": ["drop_stale", "reorder_strict"], "description": "多核防乱序策略：drop_stale 丢弃过期旧帧防跟踪倒退；reorder_strict 严格升序重排" },
+        "inference_mode": { "type": "string", "enum": ["single_core", "multi_core"], "description": "RK3588 首次安装默认 multi_core。single_core 按顺序处理视频帧。" },
+        "worker_threads": { "type": "integer", "minimum": 1, "maximum": 3, "description": "RK3588 默认 3 个工作线程，单核顺序模式固定为 1。" },
+        "npu_core_mask": { "type": "string", "enum": ["auto", "core0", "core1", "core2", "core0_1", "core0_1_2", "core012"], "description": "单线程的核心偏好。多线程按顺序分别绑定独立核心。" },
+        "out_of_order_policy": { "type": "string", "enum": ["drop_stale", "reorder_strict"], "description": "默认 drop_stale，丢弃晚到的旧帧。reorder_strict 按帧号重排。" },
         "native_int8_postprocess": { "type": "boolean", "description": "启用 want_float=0 原生 INT8 阈值剪枝解码加速" },
-        "target_fps_limit": { "type": "integer", "minimum": 0, "maximum": 240, "description": "0 表示跟随 HDMI 源不限速，正数用于限帧降功耗发热" }
+        "target_fps_limit": { "type": "integer", "minimum": 0, "maximum": 240, "description": "默认 0，推理不额外限帧。正数表示每秒允许提交的最大帧数。" }
       }
     },
     "tracker": {

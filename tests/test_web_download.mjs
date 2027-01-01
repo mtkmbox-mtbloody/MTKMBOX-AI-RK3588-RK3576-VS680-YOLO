@@ -13,6 +13,7 @@
 // Portions created by the Initial Developer are Copyright (c) MT血手哥. All Rights Reserved.
 
 import assert from 'node:assert/strict'
+import { File } from 'node:buffer'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
@@ -43,7 +44,41 @@ try {
   assert.match(conversion, /75%/)
   assert.match(conversion, /已用 16 秒/)
   assert.doesNotMatch(conversion, /下载预计|KB\/s/)
-  console.log('模型下载与转换状态渲染通过')
+  const { default: ModelsView } = await vite.ssrLoadModule('/src/components/ModelsView.vue')
+  const { api } = await vite.ssrLoadModule('/src/api.ts')
+  const props = { models: [], activeModelId: '', jobs: [], convertRunning: false, uploading: false }
+  const page = await renderToString(h(ModelsView, props))
+  for (const text of ['YOLOv8n · 默认通用模型（按需下载）', '固定 320×320 · INT8 · COCO 80 类',
+    '一键下载并转换', '自定义模型', '可能漏检小目标', '静态 ONNX', '重新导出']) assert.ok(page.includes(text), text)
+  assert.doesNotMatch(page, /轻松满帧|极致低延迟/)
+  assert.match(page, /<option value="320"[^>]* selected>/)
+  assert.equal(page.match(/<option value="160"/g)?.length, 1)
+
+  // Drive the actual form with a local inspection response, without uploading any files.
+  const inspect = api.inspectModel
+  try {
+    let submitted
+    const form = { ...ModelsView, async setup(props, ctx) {
+      const state = ModelsView.setup(props, ctx)
+      assert.equal(state.inputSize.value, 320)
+      for (const [name, size, fixed] of [['a.onnx', 160, true], ['b.pt', null, false],
+        ['c.rknn', 320, true], ['d.pt', 160, false]]) {
+        api.inspectModel = async () => ({ ok: true, input_size: size, classes: ['target'], num_classes: 1 })
+        state.onPickModelFile({ target: { files: [new File([], name)] } })
+        await Promise.resolve()
+        assert.equal(state.inputSize.value, size ?? 320)
+        assert.equal(state.fixedInputSize.value, fixed)
+      }
+      state.submitConvertUpload()
+      assert.equal(state.inputSize.value, 320)
+      return state
+    } }
+    await renderToString(h(form, { ...props, onConvertUpload: (params) => { submitted = params } }))
+    assert.equal(submitted.size, 160)
+  } finally {
+    api.inspectModel = inspect
+  }
+  console.log('模型说明、输入尺寸、下载与转换状态渲染通过')
 } finally {
   await vite.close()
 }

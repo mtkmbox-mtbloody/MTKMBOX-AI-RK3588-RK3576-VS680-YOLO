@@ -23,7 +23,7 @@ import (
 	"testing"
 )
 
-func sampleGraph(box, n, step int) map[string]any {
+func sampleGraph(size, box, n, step int) map[string]any {
 	var ts, edges []any
 	add := func(c, d int) {
 		id := len(ts)
@@ -34,8 +34,8 @@ func sampleGraph(box, n, step int) map[string]any {
 		}
 		edges = append(edges, map[string]any{"left": side, "left_tensor_id": index, "right": "norm_tensor", "right_tensor_id": id})
 	}
-	add(3, 320)
-	for _, d := range []int{40, 20, 10} {
+	add(3, size)
+	for _, d := range []int{size / 8, size / 16, size / 32} {
 		add(box, d)
 		add(n, d)
 		if step == 3 {
@@ -67,7 +67,7 @@ func TestRKNNImportLayout(t *testing.T) {
 	}{
 		{64, 6, 3, "yolov8_dfl_3branch_score_sum"}, {64, 80, 2, "yolov8_dfl_3branch"},
 		{4, 6, 3, "yolo26_direct_3branch_score_sum"}, {4, 1, 2, "yolo26_direct_3branch"}} {
-		g := sampleGraph(tc.box, tc.n, tc.step)
+		g := sampleGraph(320, tc.box, tc.n, tc.step)
 		a := g["norm_tensor"].([]any)
 		a[1], a[2] = a[2], a[1]
 		got := read(g)
@@ -84,12 +84,32 @@ func TestRKNNImportLayout(t *testing.T) {
 			}
 		}
 	}
-	g := sampleGraph(64, 6, 3)
+	for _, step := range []int{2, 3} {
+		g := sampleGraph(160, 64, 6, step)
+		got := read(g)
+		if got == nil || got.size != 160 || got.preview(path, "yolov8")["input_size"] != 160 {
+			t.Fatalf("160x160 with %d outputs: %+v", 3*step, got)
+		}
+		if got.validate("auto", "", 160) != nil || got.validate(got.layout, "", 320) == nil {
+			t.Fatal("RKNN fixed input size mismatch was not enforced")
+		}
+		// The final stride-32 branch must have a 5x5 grid at 160x160.
+		g["norm_tensor"].([]any)[2*step+1].(map[string]any)["size"] = []int{1, 64, 10, 10}
+		if read(g) != nil {
+			t.Fatal("160x160 with a 10x10 stride-32 grid accepted")
+		}
+	}
+	for _, size := range []int{128, 176, 1312} {
+		if read(sampleGraph(size, 64, 6, 2)) != nil {
+			t.Fatalf("invalid RKNN dimension %d accepted", size)
+		}
+	}
+	g := sampleGraph(320, 64, 6, 3)
 	g["norm_tensor"].([]any)[9].(map[string]any)["size"] = []int{1, 1, 20, 20}
 	if read(g) != nil {
 		t.Fatal("wrong score grid accepted")
 	}
-	g = sampleGraph(64, 6, 3)
+	g = sampleGraph(320, 64, 6, 3)
 	g["graph"].([]any)[3].(map[string]any)["left_tensor_id"] = 0
 	if read(g) != nil {
 		t.Fatal("duplicate accepted")

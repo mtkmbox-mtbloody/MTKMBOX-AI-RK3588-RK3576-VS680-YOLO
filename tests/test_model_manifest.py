@@ -34,6 +34,21 @@ class TestModelManifest(unittest.TestCase):
         ok, errs = rmc.validate_manifest(self.base)
         self.assertTrue(ok, errs)
 
+    def test_input_dimensions_match_schema(self) -> None:
+        schema_path = os.path.join(os.path.dirname(__file__), "..", "schemas", "model_manifest.schema.json")
+        with open(schema_path, encoding="utf-8") as f:
+            dims = json.load(f)["properties"]["input"]["properties"]
+        for dim in ("width", "height"):
+            self.assertEqual(dims[dim], {"type": "integer", "minimum": 160, "maximum": 1280, "multipleOf": 32})
+            for size in (128, 159, 160, 161, 176, 192, 320, 416, 640, 1280, 1312, "160"):
+                with self.subTest(dim=dim, size=size):
+                    m = copy.deepcopy(self.base)
+                    m["input"][dim] = size
+                    ok, errs = rmc.validate_manifest(m)
+                    self.assertEqual(ok, size in (160, 192, 320, 416, 640, 1280), errs)
+                    if not ok:
+                        self.assertTrue(any(f"input.{dim}" in e for e in errs))
+
     def test_rejects_mismatched_layout_decoder(self) -> None:
         bad = copy.deepcopy(self.base)
         bad["decoder_version"] = "yolov8_v1"

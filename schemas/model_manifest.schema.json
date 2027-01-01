@@ -30,6 +30,7 @@
     },
     "model_file": { "type": "string", "pattern": "\\.rknn$" },
     "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+    "manifest_sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
     "target_platform": { "type": "string", "enum": ["rk3588"] },
     "rknn_toolkit_version": { "type": "string" },
     "input": {
@@ -37,8 +38,8 @@
       "additionalProperties": false,
       "required": ["width", "height", "channels", "color_order", "dtype", "normalize"],
       "properties": {
-        "width": { "type": "integer", "multipleOf": 32, "minimum": 192, "maximum": 1280 },
-        "height": { "type": "integer", "multipleOf": 32, "minimum": 192, "maximum": 1280 },
+        "width": { "type": "integer", "multipleOf": 32, "minimum": 160, "maximum": 1280 },
+        "height": { "type": "integer", "multipleOf": 32, "minimum": 160, "maximum": 1280 },
         "channels": { "type": "integer", "const": 3 },
         "color_order": { "type": "string", "enum": ["RGB", "BGR"] },
         "dtype": { "type": "string", "enum": ["uint8", "int8", "fp16", "fp32"] },

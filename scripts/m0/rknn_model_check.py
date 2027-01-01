@@ -52,6 +52,11 @@ VALID_LAYOUTS = {
 VALID_DECODERS = {"yolov5_v1", "yolov8_v1", "yolov8_dfl_v1", "yolo26_direct_v1", "yolo26_end2end_v1"}
 MODEL_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
 RESERVED_MODEL_IDS = {".", "..", ".uploads", "index.json"}
+MODEL_DIMENSION_RULE = "160..1280 且是 32 的倍数"
+
+
+def is_valid_model_dimension(value: Any) -> bool:
+    return isinstance(value, int) and 160 <= value <= 1280 and value % 32 == 0
 
 
 def is_valid_model_id(mid: str) -> bool:
@@ -726,8 +731,8 @@ def validate_manifest(manifest: dict[str, Any], model_path: Optional[str] = None
     else:
         for dim in ("width", "height"):
             v = inp.get(dim)
-            if not isinstance(v, int) or v < 192 or v > 1280 or v % 32 != 0:
-                errors.append(f"input.{dim} 必须为 192..1280 且是 32 的倍数，当前为 {v}")
+            if not is_valid_model_dimension(v):
+                errors.append(f"input.{dim} 必须为 {MODEL_DIMENSION_RULE}，当前为 {v}")
         if inp.get("channels") != 3:
             errors.append("input.channels 必须为 3")
         if inp.get("color_order") not in VALID_COLOR_ORDERS:

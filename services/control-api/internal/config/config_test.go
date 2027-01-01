@@ -15,6 +15,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -202,5 +203,52 @@ func TestProtectedFieldsOnRollbackAndCheck_T07(t *testing.T) {
 	badEdid.System.RequireFirstBootEdid = &fVal
 	if code, err := CheckProtectedFields(cur, badEdid); err == nil || code != 403 {
 		t.Fatalf("expected 403 on disabling require_first_boot_edid, got code=%d err=%v", code, err)
+	}
+}
+
+func TestFactoryInferenceAndManualProfilesSurviveRestart(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "deploy", "config", "default.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, data, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := store.Get()
+	v := cfg.Vision
+	if v.InferenceMode != "multi_core" || v.WorkerThreads != 3 || v.OutOfOrderPolicy != "drop_stale" || v.TargetFpsLimit != 0 {
+		t.Fatal("unexpected RK3588 factory inference profile")
+	}
+	for _, choice := range []struct {
+		mode, policy string
+		workers, fps int
+	}{{"single_core", "drop_stale", 1, 60}, {"multi_core", "reorder_strict", 2, 90}, {"multi_core", "drop_stale", 3, 0}} {
+		cfg.Vision.InferenceMode, cfg.Vision.WorkerThreads = choice.mode, choice.workers
+		cfg.Vision.OutOfOrderPolicy, cfg.Vision.TargetFpsLimit = choice.policy, choice.fps
+		if _, err := store.UpdateAtomic(cfg); err != nil {
+			t.Fatal(err)
+		}
+		store, err = NewStore(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg = store.Get()
+		got := cfg.Vision
+		if got.InferenceMode != choice.mode || got.WorkerThreads != choice.workers || got.OutOfOrderPolicy != choice.policy || got.TargetFpsLimit != choice.fps {
+			t.Fatalf("manual settings lost after reopening config: %v", choice)
+		}
+		wire, err := json.Marshal(got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]any
+		if json.Unmarshal(wire, &fields) != nil || fields["target_fps_limit"] != float64(choice.fps) {
+			t.Fatal("target_fps_limit must remain visible even when zero")
+		}
 	}
 }

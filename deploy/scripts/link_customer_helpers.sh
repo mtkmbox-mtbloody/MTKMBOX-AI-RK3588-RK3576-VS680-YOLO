@@ -15,13 +15,14 @@
 
 set -euo pipefail
 [[ $(uname -m) = aarch64 && $(python3 -c 'import sys;print(sys.version_info[:2])') = '(3, 11)' ]]
-src=${1:?private C source directory}
+src=$(cd -- "${1:?private C source directory}" && pwd -P)
+# Cython embeds __FILE__ in tracebacks. Never retain the caller's build directory.
 out=${2:?output directory}
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 for name in helper_main convert_model ota_updater network_manager edid_cloner feedback_sanitizer rknn_model_check; do
-  gcc -O1 -fwrapv -fvisibility=hidden -ffile-prefix-map="$PWD"=. $(python3-config --includes) -c "$src/$name.c" -o "$tmp/$name.o"
+  gcc -O1 -fwrapv -fvisibility=hidden -ffile-prefix-map="$PWD"=. -ffile-prefix-map="$src"=csrc $(python3-config --includes) -c "$src/$name.c" -o "$tmp/$name.o"
 done
 gcc -s -Wl,-z,relro,-z,now "$tmp"/*.o -o "$tmp/aiyolo-helper" $(python3-config --embed --ldflags)
 for name in convert_model ota_updater network_manager edid_cloner rknn_model_check; do

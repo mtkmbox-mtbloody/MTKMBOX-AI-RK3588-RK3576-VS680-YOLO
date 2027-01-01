@@ -52,7 +52,10 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "m0"))
 sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "board"))
 
-from rknn_model_check import VALID_ARCHS, compute_letterbox, compute_roi_px, is_valid_model_id, validate_manifest  # noqa: E402
+from rknn_model_check import (  # noqa: E402
+    MODEL_DIMENSION_RULE, VALID_ARCHS, compute_letterbox, compute_roi_px,
+    is_valid_model_dimension, is_valid_model_id, validate_manifest,
+)
 from debug_capture import (  # noqa: E402
     DebugCaptureSession,
     MAX_KEYFRAME_PAIRS,
@@ -1505,8 +1508,8 @@ class SimState:
             size = int(params.get("size", 640) or 640)
         except ValueError:
             return 400, {"error": "size 必须为整数"}
-        if size < 192 or size > 1280 or size % 32 != 0:
-            return 400, {"error": "size 必须为 192..1280 且是 32 的倍数"}
+        if not is_valid_model_dimension(size):
+            return 400, {"error": f"size 必须为 {MODEL_DIMENSION_RULE}"}
 
         color_order = (str(params.get("color_order", "RGB")).strip().upper() or "RGB")
         if color_order not in ("RGB", "BGR"):
@@ -2252,7 +2255,8 @@ def make_handler(state: SimState):
                         if cfg.get("vision", {}).get("inference_mode") == "multi_core"
                         else 1
                     )
-                    want_mask = str(cfg.get("vision", {}).get("npu_core_mask", "core0"))
+                    single_mask = str(cfg.get("vision", {}).get("npu_core_mask", "core0"))
+                    want_mask = ",".join(f"core{i}" for i in range(want_workers)) if want_workers > 1 else single_mask
                     want_bufs = max(int(cfg.get("vision", {}).get("buffer_count", 4)), want_workers + 2)
                     self._send_json(200, {
                         "data_source": "simulated_dev_server",
@@ -2306,7 +2310,7 @@ def make_handler(state: SimState):
                             "worker_threads": want_workers,
                             "desired_worker_threads": want_workers,
                             "actual_worker_threads": want_workers,
-                            "npu_core_mask": want_mask,
+                            "npu_core_mask": single_mask,
                             "desired_npu_core_mask": want_mask,
                             "actual_npu_core_mask": want_mask,
                             "core_mask_applied": False,

@@ -54,9 +54,11 @@ if Path("/opt/aiyolo/runtime/python/deps.zip").is_file():
     sys.path.insert(0, "/opt/aiyolo/runtime/python/deps.zip")
 
 from rknn_model_check import (  # noqa: E402
+    MODEL_DIMENSION_RULE,
     VALID_ARCHS,
     VALID_COLOR_ORDERS,
     VALID_LAYOUTS,
+    is_valid_model_dimension,
     sha256_file,
     validate_manifest,
 )
@@ -256,7 +258,9 @@ def _parse_names_obj(raw: Any) -> Optional[List[str]]:
     return None
 
 
-def inspect_onnx_metadata(onnx_path: Path, arch: str, end2end: bool = False) -> Dict[str, Any]:
+def inspect_onnx_metadata(
+    onnx_path: Path, arch: str, end2end: bool = False, *, expected_size: Optional[int] = None, input_only: bool = False
+) -> Dict[str, Any]:
     info: Dict[str, Any] = {
         "ok": True,
         "format": "onnx",
@@ -273,14 +277,21 @@ def inspect_onnx_metadata(onnx_path: Path, arch: str, end2end: bool = False) -> 
         info["note"] = "环境未安装 onnx，无法自动解析 ONNX 元数据"
         return info
 
-    model = onnx.load(str(onnx_path))
+    model = onnx.load(str(onnx_path), load_external_data=False)
     # 1. 输入尺寸
     if model.graph.input:
         inp0 = model.graph.input[0]
         if inp0.type.HasField("tensor_type"):
             dims = [int(d.dim_value) if d.HasField("dim_value") else -1 for d in inp0.type.tensor_type.shape.dim]
-            if len(dims) == 4 and dims[2] > 0 and dims[2] == dims[3] and 192 <= dims[2] <= 1280 and dims[2] % 32 == 0:
-                info["input_size"] = dims[2]
+            if len(dims) == 4:
+                height, width = dims[1:3] if dims[3] == 3 else dims[2:4]
+                if expected_size is not None and any(d > 0 and d != expected_size for d in (height, width)):
+                    raise ValueError(f"ONNX 输入尺寸 {width}×{height} 与所选 {expected_size}×{expected_size} 不符，请使用匹配的模型或重新导出")
+                if height == width and is_valid_model_dimension(width):
+                    info["input_size"] = width
+
+    if input_only:
+        return info
 
     # 2. 元数据 names（Ultralytics 导出 ONNX 自带）
     meta_names: Optional[List[str]] = None
@@ -372,7 +383,7 @@ def inspect_model_file(input_path: Path, arch: str = "yolov8", end2end: bool = F
             imgsz = overrides.get("imgsz")
             if isinstance(imgsz, (list, tuple)) and imgsz:
                 imgsz = imgsz[0]
-            if isinstance(imgsz, int) and 192 <= imgsz <= 1280 and imgsz % 32 == 0:
+            if is_valid_model_dimension(imgsz):
                 info["input_size"] = imgsz
             if not info["classes"]:
                 info["note"] = ".pt 权重未包含 names 字段，请手动填写类别表"
@@ -661,8 +672,8 @@ def convert_model(args: argparse.Namespace) -> int:
         return 2
 
     size = int(args.size)
-    if size < 192 or size > 1280 or size % 32 != 0:
-        emit_event(0, "error", f"输入尺寸必须为 192..1280 且是 32 的倍数，当前为 {size}")
+    if not is_valid_model_dimension(size):
+        emit_event(0, "error", f"输入尺寸必须为 {MODEL_DIMENSION_RULE}，当前为 {size}")
         return 2
 
     color_order = args.color_order.upper()
@@ -759,11 +770,13 @@ def convert_model(args: argparse.Namespace) -> int:
                         classes = pt_classes
                 else:
                     used_onnx = input_path
-                    if not args.classes_explicit and not (args.classes or "").strip():
-                        meta = inspect_onnx_metadata(used_onnx, arch, bool(args.end2end))
-                        if meta.get("classes"):
-                            classes = [str(c) for c in meta["classes"]]
-                            emit_event(48, "inspect_classes", f"已自动识别 ONNX 模型类别（{len(classes)} 类）: {meta.get('note', '')}")
+                    manual_classes = bool(args.classes_explicit or (args.classes or "").strip())
+                    meta = inspect_onnx_metadata(
+                        used_onnx, arch, bool(args.end2end), expected_size=size, input_only=manual_classes
+                    )
+                    if not manual_classes and meta.get("classes"):
+                        classes = [str(c) for c in meta["classes"]]
+                        emit_event(48, "inspect_classes", f"已自动识别 ONNX 模型类别（{len(classes)} 类）: {meta.get('note', '')}")
                 toolkit_ver = convert_onnx_to_rknn(used_onnx, staged_rknn, precision, color_order, calib_images, work_dir)
 
             # 必须在临时目录清理前解析 used_onnx 的实际输出张量布局（如 .pt 导出的 6 分支分离头）
@@ -900,7 +913,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", default="1.0.0", help="模型版本号")
     p.add_argument("--arch", default="yolo26", choices=sorted(VALID_ARCHS), help="YOLO 模型架构版本")
     p.add_argument("--precision", default="fp16", choices=["fp16", "int8"], help="RKNN 编译精度（无校准集时请选 fp16）")
-    p.add_argument("--size", type=int, default=640, help="输入正方形边长（192..1280，32 的倍数）")
+    p.add_argument("--size", type=int, default=640, help=f"输入正方形边长（{MODEL_DIMENSION_RULE}）")
     p.add_argument("--color-order", default="RGB", choices=["RGB", "BGR"], help="输入通道顺序")
     p.add_argument("--classes", default="person,target", help="逗号分隔类别表（.pt 若含 names 且未显式覆盖将自动提取）")
     p.add_argument("--classes-explicit", action="store_true", help="强制使用 --classes 覆盖 .pt 内置类别名")

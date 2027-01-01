@@ -125,3 +125,5 @@ jobs:
           node tests/test_web_r5_g01_g05_components.mjs
           node tests/test_web_hdmi_loopout.mjs
           node tests/test_web_edid_capacity.mjs
+          node tests/test_web_download.mjs
+          node tests/test_web_inference_defaults.mjs

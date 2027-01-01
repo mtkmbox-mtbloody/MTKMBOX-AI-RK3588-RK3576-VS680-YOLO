@@ -53,7 +53,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--id", required=True)
     parser.add_argument("--name", required=True)
     parser.add_argument("--model-file", required=True, help="已转换的 .rknn 文件路径")
-    parser.add_argument("--size", type=int, default=640, help="正方形输入尺寸（默认 640，需为 32 的倍数）")
+    parser.add_argument("--size", type=int, default=640, help=f"正方形输入尺寸（默认 640，需为 {rmc.MODEL_DIMENSION_RULE}）")
     parser.add_argument("--color-order", choices=["RGB", "BGR"], default="RGB")
     parser.add_argument("--quant-mode", choices=["int8_asymmetric_u8", "int8_symmetric", "fp16", "fp32"], default="int8_asymmetric_u8")
     parser.add_argument("--calibration", default="coco_val_subset_200")

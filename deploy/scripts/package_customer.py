@@ -27,7 +27,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_KEY = b"750a61fd78eaee54cedefadec156166b62059176b0a37eb2eba115e3abaf493e\n"
 # Require review of changes to factory settings before updating this digest.
-DEFAULT_SHA = "9cd2a01513556994a53efc34142d4c790d782cb3e6a74cbe107c9cd7c2d330ad"
+DEFAULT_SHA = "68f80e0cf6331d745f239dc695f2d0dbc85652e3abec8861dbbd10faad84afcd"
 PROGRAMS = ("aiyolo-ctl", "aiyolo-vision", "aiyolo-mtkmbox", "aiyolo-helper")
 FILES = [
     "deploy/config/default.json", "deploy/scripts/install_board.sh",
@@ -98,7 +98,7 @@ def collect(bins, deny):
     settings = json.loads(cfg)
     settings["ota"]["channel"] = "beta"
     settings["ota"]["manifest_url"] = "https://mtkmbox-mtbloody.github.io/aiyolo-ota/opi5plus/v2/beta/update-manifest.json"
-    items["VERSION"] = b"1.0.9-rc10\n"
+    items["VERSION"] = b"1.0.10-rc11\n"
     settings["feedback"].update(include_diagnostics_default=False, include_logs_default=False)
     items["deploy/config/default.json"] = (json.dumps(settings, ensure_ascii=False, indent=2) + "\n").encode()
     unit = "deploy/systemd/aiyolo-control.service"

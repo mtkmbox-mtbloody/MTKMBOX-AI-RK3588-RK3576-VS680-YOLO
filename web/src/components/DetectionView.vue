@@ -125,17 +125,26 @@ function savePreset() {
 }
 
 function selectInferenceMode(mode: 'single_core' | 'multi_core') {
-  props.cfg.vision.inference_mode = mode
+  const vision = props.cfg.vision
+  vision.inference_mode = mode
   if (mode === 'single_core') {
-    props.cfg.vision.worker_threads = 1
-    if (props.cfg.vision.npu_core_mask === 'core0_1_2') {
-      props.cfg.vision.npu_core_mask = 'core0'
-    }
-  } else if ((props.cfg.vision.worker_threads ?? 1) < 2) {
-    props.cfg.vision.worker_threads = 3
-    props.cfg.vision.out_of_order_policy = 'drop_stale'
+    vision.worker_threads = 1
+  } else if ((vision.worker_threads ?? 1) < 2) {
+    vision.worker_threads = 3
   }
+  vision.out_of_order_policy ??= 'drop_stale'
 }
+
+const inferenceThreads = computed({
+  get: () => props.cfg.vision.inference_mode === 'multi_core' ? props.cfg.vision.worker_threads ?? 3 : 1,
+  set: (count: number) => {
+    selectInferenceMode(count === 1 ? 'single_core' : 'multi_core')
+    props.cfg.vision.worker_threads = count
+  },
+})
+
+const assignedCores = computed(() => Array.from({ length: inferenceThreads.value }, (_, i) => 'CORE' + i).join(','))
+const fpsLimitLabel = computed(() => props.cfg.vision.target_fps_limit ? props.cfg.vision.target_fps_limit + ' FPS' : '不限帧')
 
 function setPreviewResolution(val: string) {
   if (val === '640x360') {
@@ -458,56 +467,59 @@ function applyTrackerProfile(profile: 'high_speed' | 'low_latency' | 'balanced')
       <div class="form-grid" style="margin-bottom: 14px">
         <button class="engine-choice" :aria-pressed="cfg.vision.inference_mode !== 'multi_core'" @click="selectInferenceMode('single_core')">
           <strong>单核顺序推理</strong>
-          <span>逐帧按顺序处理。首次使用建议先选此模式，观察推理帧率。</span>
+          <span>每次处理一帧。需要降低负载或排查兼容性时可切换。</span>
         </button>
         <button class="engine-choice" :aria-pressed="cfg.vision.inference_mode === 'multi_core'" @click="selectInferenceMode('multi_core')">
           <strong>多核并发推理</strong>
-          <span>同时处理多帧，适合高刷新率输入。切换后请对比帧率、延迟和温度。</span>
+          <span>RK3588 新装默认 3 线程，同时处理不同帧。实际帧率取决于输入和模型。</span>
         </button>
       </div>
 
       <div class="ctrl-grid">
         <div class="field">
-          <label><span>NPU 并发推理线程数</span><strong>{{ cfg.vision.inference_mode === 'multi_core' ? (cfg.vision.worker_threads ?? 3) : 1 }} 线程</strong></label>
-          <select
-            v-model.number="cfg.vision.worker_threads"
-            :disabled="cfg.vision.inference_mode !== 'multi_core'"
-          >
-            <option :value="1">1 线程（单核顺序）</option>
-            <option :value="2">2 线程（绑定 CORE_0 + CORE_1）</option>
-            <option :value="3">3 线程（使用全部核心）</option>
+          <label for="inference-workers"><span>推理线程数</span><strong>{{ inferenceThreads }} 线程</strong></label>
+          <select id="inference-workers" v-model.number="inferenceThreads">
+            <option :value="1">1 线程（顺序推理）</option>
+            <option :value="2">2 线程（双核并发）</option>
+            <option :value="3">3 线程（RK3588 默认）</option>
           </select>
         </div>
 
         <div class="field">
-          <label><span>多核防乱序策略（防跟踪倒流）</span></label>
+          <label for="inference-order"><span>多帧完成顺序</span></label>
           <select
+            id="inference-order"
             v-model="cfg.vision.out_of_order_policy"
             :disabled="cfg.vision.inference_mode !== 'multi_core'"
           >
-            <option value="drop_stale">丢弃过期旧帧（推荐 · 最低延迟）</option>
-            <option value="reorder_strict">严格按帧号重排（零跳帧 · 略增延迟）</option>
+            <option value="drop_stale">丢弃过期旧帧（推荐）</option>
+            <option value="reorder_strict">按帧号重排（可能增加等待）</option>
           </select>
         </div>
 
         <div class="field">
-          <label><span>单核 NPU 核心绑定</span></label>
-          <select
-            v-model="cfg.vision.npu_core_mask"
-            :disabled="cfg.vision.inference_mode === 'multi_core'"
-          >
-            <option value="core0">CORE_0（Nano 模型单帧延迟最稳）</option>
-            <option value="core1">CORE_1</option>
-            <option value="core2">CORE_2</option>
-            <option value="core0_1">CORE_0_1（双核协同）</option>
-            <option value="core0_1_2">CORE_0_1_2（大模型单帧三核并行）</option>
-            <option value="auto">AUTO（驱动自动调度）</option>
-          </select>
+          <template v-if="inferenceThreads > 1">
+            <label><span>并发核心分配</span></label>
+            <strong>{{ assignedCores }}</strong>
+            <span class="hint">每个线程使用一个 NPU 核心。</span>
+          </template>
+          <template v-else>
+            <label for="inference-core"><span>单线程核心绑定</span></label>
+            <select id="inference-core" v-model="cfg.vision.npu_core_mask">
+              <option value="core0">CORE_0</option>
+              <option value="core1">CORE_1</option>
+              <option value="core2">CORE_2</option>
+              <option value="core0_1">CORE_0_1（双核协同）</option>
+              <option value="core0_1_2">CORE_0_1_2（大模型单帧三核并行）</option>
+              <option value="auto">AUTO（驱动自动调度）</option>
+            </select>
+          </template>
         </div>
 
         <div class="field">
-          <label><span>目标推理帧率上限（0=不限速）</span><strong>{{ cfg.vision.target_fps_limit || 0 }} FPS</strong></label>
-          <input type="range" min="0" max="120" step="5" v-model.number="cfg.vision.target_fps_limit" />
+          <label for="inference-limit"><span>推理帧率上限</span><strong>{{ fpsLimitLabel }}</strong></label>
+          <input id="inference-limit" type="range" min="0" max="240" step="1" v-model.number="cfg.vision.target_fps_limit" :aria-valuetext="fpsLimitLabel" />
+          <span class="hint">拉到最左侧为不限帧。网页预览帧率单独设置。</span>
         </div>
       </div>
 
@@ -516,8 +528,8 @@ function applyTrackerProfile(profile: 'high_speed' | 'low_latency' | 'balanced')
         <div class="stat-box">
           <div class="stat-label">NPU 核掩码（期望 / 实际）</div>
           <div class="stat-val" style="font-size: 13px">
-            {{ (status?.vision.desired_npu_core_mask || cfg.vision.npu_core_mask || 'core0').toUpperCase() }} /
-            {{ (status?.vision.actual_npu_core_mask || '待加载模型').toUpperCase() }}
+            {{ (status?.vision.desired_npu_core_mask || (inferenceThreads > 1 ? assignedCores : cfg.vision.npu_core_mask) || 'core0').toUpperCase() }} /
+            {{ status?.vision.actual_worker_threads ? (status.vision.actual_npu_core_mask || '待确认').toUpperCase() : '待加载模型' }}
           </div>
           <div class="stat-sub">
             {{ status?.vision.core_mask_applied ? 'rknn_set_core_mask 已确认生效' : '未调用或未通过运行库核绑定确认' }}
@@ -526,10 +538,10 @@ function applyTrackerProfile(profile: 'high_speed' | 'low_latency' | 'balanced')
         <div class="stat-box">
           <div class="stat-label">推理线程（期望 / 实际）</div>
           <div class="stat-val" style="font-size: 13px">
-            {{ status?.vision.desired_worker_threads ?? (cfg.vision.inference_mode === 'multi_core' ? (cfg.vision.worker_threads ?? 1) : 1) }} /
+            {{ status?.vision.desired_worker_threads ?? inferenceThreads }} /
             {{ status?.vision.actual_worker_threads ?? 0 }} 线程
           </div>
-          <div class="stat-sub">单核模式固定 1 线程；多核模式按私有上下文隔离</div>
+          <div class="stat-sub">加载模型后可在这里确认实际运行的线程数。</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">V4L2 缓冲深度（期望 / 实际）</div>

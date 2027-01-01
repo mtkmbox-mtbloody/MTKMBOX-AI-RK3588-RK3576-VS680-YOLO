@@ -172,8 +172,8 @@ func (c *Converter) Submit(req ConvertRequest, body io.Reader) (*ConvertJob, int
 	if req.Size == 0 {
 		req.Size = 320
 	}
-	if req.Size < 192 || req.Size > 1280 || req.Size%32 != 0 {
-		return nil, http.StatusBadRequest, errors.New("size 必须为 192..1280 且为 32 的倍数")
+	if !validModelDimension(req.Size) {
+		return nil, http.StatusBadRequest, errors.New("size 必须为 " + modelDimensionRule)
 	}
 
 	colorOrder := strings.ToUpper(strings.TrimSpace(req.ColorOrder))

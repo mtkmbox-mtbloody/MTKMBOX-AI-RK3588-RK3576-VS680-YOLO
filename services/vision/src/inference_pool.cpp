@@ -19,6 +19,20 @@
 
 namespace aiyolo::vision {
 
+namespace {
+constexpr NpuCoreMode worker_cores[] = {NpuCoreMode::Core0, NpuCoreMode::Core1, NpuCoreMode::Core2};
+}
+
+std::string requested_core_summary(int workers, NpuCoreMode single_core) {
+    if (workers <= 1) return npu_core_mode_to_string(single_core);
+    std::string summary;
+    for (int i = 0; i < std::min(workers, 3); ++i) {
+        if (i > 0) summary += ",";
+        summary += npu_core_mode_to_string(worker_cores[i]);
+    }
+    return summary;
+}
+
 MultiCoreInferencePool::MultiCoreInferencePool(BackendFactory factory, ResultCallback on_result)
     : factory_(std::move(factory)), on_result_(std::move(on_result)) {}
 
@@ -38,7 +52,6 @@ bool MultiCoreInferencePool::start(
     std::vector<std::unique_ptr<IInferenceBackend>> loaded;
     loaded.reserve(static_cast<std::size_t>(requested));
 
-    const NpuCoreMode core_map[3] = {NpuCoreMode::Core0, NpuCoreMode::Core1, NpuCoreMode::Core2};
     for (int i = 0; i < requested; ++i) {
         auto backend = factory_(i);
         if (!backend) {
@@ -48,7 +61,7 @@ bool MultiCoreInferencePool::start(
         }
         ModelSpec worker_spec = base_spec;
         if (cfg.multi_core && requested > 1) {
-            worker_spec.npu_core_mode = core_map[i % 3];
+            worker_spec.npu_core_mode = worker_cores[i];
         }
         std::string load_err;
         if (!backend->load(worker_spec, load_err)) {

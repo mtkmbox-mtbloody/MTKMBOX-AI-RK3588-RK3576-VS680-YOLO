@@ -270,8 +270,40 @@ fi
 rm -rf "$INSTALL_ROOT/web/dist"
 cp -a "$RELEASE_DIR/web/dist" "$INSTALL_ROOT/web/dist"
 
-if [[ ! -f "$STATE_DIR/config.json" ]]; then
-  install -m 0640 -o aiyolo -g aiyolo "$RELEASE_DIR/deploy/config/default.json" "$STATE_DIR/config.json"
+# The bundled template targets RK3588. Never rewrite an installed profile on update.
+if [[ ! -e "$STATE_DIR/config.json" && ! -L "$STATE_DIR/config.json" ]]; then
+  python3 -I - "$RELEASE_DIR/deploy/config/default.json" "$STATE_DIR/config.json" <<'PY'
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+template, dest = map(Path, sys.argv[1:])
+cfg = json.loads(template.read_text(encoding="utf-8"))
+compatible = []
+for source in ("/sys/firmware/devicetree/base/compatible", "/proc/device-tree/compatible"):
+    try:
+        compatible = Path(source).read_bytes().split(b"\0")
+        if any(compatible):
+            break
+    except OSError:
+        continue
+if b"rockchip,rk3588" not in compatible:
+    cfg["vision"].update(inference_mode="single_core", worker_threads=1, npu_core_mask="core0")
+
+# Publish complete contents without replacing a configuration created concurrently.
+with tempfile.NamedTemporaryFile(dir=dest.parent, mode="w", encoding="utf-8") as staged:
+    json.dump(cfg, staged, ensure_ascii=False, indent=2)
+    staged.write("\n")
+    staged.flush()
+    os.fchmod(staged.fileno(), 0o640)
+    os.fsync(staged.fileno())
+    try:
+        os.link(staged.name, dest)
+    except FileExistsError:
+        pass
+PY
 fi
 
 chown -R aiyolo:aiyolo "$STATE_DIR" "$INSTALL_ROOT" /var/backups/aiyolo-releases

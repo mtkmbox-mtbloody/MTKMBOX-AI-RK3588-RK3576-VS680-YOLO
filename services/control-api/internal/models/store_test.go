@@ -100,6 +100,20 @@ func TestValidateMultiYoloArchsAndAnchors(t *testing.T) {
 	if errs := ValidateManifest(&base); len(errs) > 0 {
 		t.Fatalf("expected valid yolo26 manifest, got: %v", errs)
 	}
+	for _, n := range []int{160, 192, 320, 640, 1280} {
+		m := base
+		m.Input.Width, m.Input.Height = n, n
+		if errs := ValidateManifest(&m); len(errs) != 0 {
+			t.Fatalf("valid input %dx%d rejected: %v", n, n, errs)
+		}
+	}
+	for _, n := range []int{128, 159, 161, 176, 1312} {
+		m := base
+		m.Input.Width, m.Input.Height = n, n
+		if errs := ValidateManifest(&m); len(errs) != 2 {
+			t.Fatalf("expected width and height errors for %d, got %v", n, errs)
+		}
+	}
 	y5 := base
 	y5.ID = "y5-test"
 	y5.Arch = "yolov5"

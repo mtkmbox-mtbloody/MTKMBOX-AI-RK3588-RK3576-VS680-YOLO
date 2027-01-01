@@ -1460,7 +1460,9 @@ int main(int argc, char** argv) {
                     << ",\"desired_worker_threads\":" << ((rcfg.inference_mode == "multi_core") ? rcfg.worker_threads : 1)
                     << ",\"actual_worker_threads\":" << active_workers
                     << ",\"npu_core_mask\":\"" << json_esc(rcfg.npu_core_mask) << "\""
-                    << ",\"desired_npu_core_mask\":\"" << json_esc(rcfg.npu_core_mask) << "\""
+                    << ",\"desired_npu_core_mask\":\"" << aiyolo::vision::requested_core_summary(
+                        rcfg.inference_mode == "multi_core" ? rcfg.worker_threads : 1,
+                        parse_core_mask(rcfg.npu_core_mask)) << "\""
                     << ",\"actual_npu_core_mask\":\"" << json_esc(actual_core) << "\""
                     << ",\"core_mask_applied\":" << (mask_applied ? "true" : "false")
                     << ",\"desired_buffer_count\":" << desired_buffer_count

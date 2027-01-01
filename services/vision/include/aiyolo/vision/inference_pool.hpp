@@ -46,6 +46,9 @@ struct InferencePoolConfig {
     std::size_t max_reorder_buffer = 6;
 };
 
+// Mirrors the per-worker assignment, independent of the saved single-worker preference.
+std::string requested_core_summary(int workers, NpuCoreMode single_core);
+
 struct InferencePoolStats {
     std::uint64_t submitted = 0;
     std::uint64_t overwritten_pending = 0;

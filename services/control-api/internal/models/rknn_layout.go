@@ -135,7 +135,7 @@ func (g *rknnGraph) detect() *rknnLayout {
 	}
 	in := shapes[0]
 	size := in[2]
-	if in[1] != 3 || size != in[3] || size < 192 || size > 1280 || size%32 != 0 {
+	if in[1] != 3 || size != in[3] || !validModelDimension(size) {
 		return nil
 	}
 	box, count := shapes[1][1], shapes[2][1]

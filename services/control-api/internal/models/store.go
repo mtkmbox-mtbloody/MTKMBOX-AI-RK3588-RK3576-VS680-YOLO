@@ -683,6 +683,12 @@ func (s *Store) RestoreConfirmedActive(id string) (Manifest, bool, error) {
 	return prev, true, nil
 }
 
+const modelDimensionRule = "160..1280 且为 32 的倍数"
+
+func validModelDimension(n int) bool {
+	return n >= 160 && n <= 1280 && n%32 == 0
+}
+
 func ValidateManifest(m *Manifest) []string {
 	var errs []string
 	if m.SchemaVersion != "1.0" {
@@ -703,11 +709,11 @@ func ValidateManifest(m *Manifest) []string {
 	if !reSHA.MatchString(m.SHA256) {
 		errs = append(errs, "sha256 必须为 64 位十六进制")
 	}
-	if m.Input.Width < 192 || m.Input.Width > 1280 || m.Input.Width%32 != 0 {
-		errs = append(errs, "input.width 必须为 192..1280 且为 32 的倍数")
+	if !validModelDimension(m.Input.Width) {
+		errs = append(errs, "input.width 必须为 "+modelDimensionRule)
 	}
-	if m.Input.Height < 192 || m.Input.Height > 1280 || m.Input.Height%32 != 0 {
-		errs = append(errs, "input.height 必须为 192..1280 且为 32 的倍数")
+	if !validModelDimension(m.Input.Height) {
+		errs = append(errs, "input.height 必须为 "+modelDimensionRule)
 	}
 	if m.Input.Channels != 3 {
 		errs = append(errs, "input.channels 必须为 3")

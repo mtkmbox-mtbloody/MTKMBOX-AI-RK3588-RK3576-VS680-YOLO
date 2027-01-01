@@ -134,7 +134,7 @@ type Config struct {
 		NpuCoreMask           string         `json:"npu_core_mask,omitempty"`
 		OutOfOrderPolicy      string         `json:"out_of_order_policy,omitempty"`
 		NativeInt8Postprocess *bool          `json:"native_int8_postprocess,omitempty"`
-		TargetFpsLimit        int            `json:"target_fps_limit,omitempty"`
+		TargetFpsLimit        int            `json:"target_fps_limit"`
 	} `json:"vision"`
 	Tracker *TrackerConfig `json:"tracker,omitempty"`
 	Detection struct {

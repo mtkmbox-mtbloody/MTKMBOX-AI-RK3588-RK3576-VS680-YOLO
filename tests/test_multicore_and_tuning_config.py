@@ -13,7 +13,11 @@
 # Portions created by the Initial Developer are Copyright (c) MT血手哥. All Rights Reserved.
 
 import copy
+import hashlib
 import json
+import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -31,9 +35,11 @@ class MultiCoreAndTuningConfigTests(unittest.TestCase):
     def setUp(self) -> None:
         self.default_cfg = json.loads((REPO_ROOT / "deploy" / "config" / "default.json").read_text(encoding="utf-8"))
 
-    def test_default_is_safe_single_core_and_validator_enforces_bounds(self) -> None:
-        self.assertEqual(self.default_cfg["vision"]["inference_mode"], "single_core")
-        self.assertEqual(self.default_cfg["vision"]["worker_threads"], 1)
+    def test_rk3588_defaults_and_validator_bounds(self) -> None:
+        self.assertEqual(self.default_cfg["vision"]["inference_mode"], "multi_core")
+        self.assertEqual(self.default_cfg["vision"]["worker_threads"], 3)
+        self.assertEqual(self.default_cfg["vision"]["target_fps_limit"], 0)
+        self.assertEqual(self.default_cfg["vision"]["npu_core_mask"], "core0")  # single-worker preference
         self.assertEqual(self.default_cfg["vision"]["out_of_order_policy"], "drop_stale")
         self.assertTrue(self.default_cfg["tracker"]["enabled"])
         self.assertIsNone(dev_server.validate_config(self.default_cfg))
@@ -63,6 +69,43 @@ class MultiCoreAndTuningConfigTests(unittest.TestCase):
         bad_ooo["vision"]["out_of_order_policy"] = "random"
         self.assertIsNotNone(dev_server.validate_config(bad_ooo))
 
+    def test_packager_uses_reviewed_factory_profile(self) -> None:
+        from deploy.scripts.package_customer import DEFAULT_SHA
+        factory = REPO_ROOT / "deploy/config/default.json"
+        self.assertEqual(hashlib.sha256(factory.read_bytes()).hexdigest(), DEFAULT_SHA)
+
+    @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "requires bash")
+    def test_first_install_respects_board_and_keeps_existing_settings(self) -> None:
+        # Run only the initial profile writer with isolated fixture paths. No service or device access.
+        body = (REPO_ROOT / "deploy/scripts/install_board.sh").read_text(encoding="utf-8")
+        start = body.index('if [[ ! -e "$STATE_DIR/config.json"')
+        snippet = body[start:body.index("\nfi\n", start) + 4]
+        for soc, count in ((b"xunlong,orangepi-5-plus\0rockchip,rk3588\0", 3),
+                           (b"rockchip,rk3576\0", 1), (b"vendor,rk3588\0", 1),
+                           (b"rockchip,rk35880\0", 1), (None, 1)):
+            with self.subTest(soc=soc), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                if soc:
+                    (root / "compat").write_bytes(soc)
+                code = snippet.replace("/sys/firmware/devicetree/base/compatible", "missing")
+                code = code.replace("/proc/device-tree/compatible", "compat")
+                env = dict(os.environ, STATE_DIR=folder, RELEASE_DIR=str(REPO_ROOT))
+                def install():
+                    subprocess.run(["bash", "-euc", code], cwd=folder, env=env, check=True)
+                install()
+                target = root / "config.json"
+                self.assertEqual(target.stat().st_mode & 0o777, 0o640)
+                expected = copy.deepcopy(self.default_cfg)
+                if count == 1:
+                    expected["vision"].update(inference_mode="single_core", worker_threads=1)
+                self.assertEqual(json.loads(target.read_text(encoding="utf-8")), expected)
+                expected["vision"].update(inference_mode="multi_core", worker_threads=2,
+                                          target_fps_limit=75, out_of_order_policy="reorder_strict")
+                saved = json.dumps(expected, indent=4).encode()
+                target.write_bytes(saved)
+                install()
+                self.assertEqual(target.read_bytes(), saved)
+
     def test_http_switch_multicore_and_tracker_toggle_live(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             srv = dev_server.create_server("127.0.0.1", 0, tmp, str(REPO_ROOT / "web" / "dist"))
@@ -81,9 +124,20 @@ class MultiCoreAndTuningConfigTests(unittest.TestCase):
                         return e.code, json.loads(e.read().decode("utf-8"))
 
                 _, cfg = req("GET", "/api/v1/config")
-                cfg["vision"]["inference_mode"] = "multi_core"
-                cfg["vision"]["worker_threads"] = 3
-                cfg["vision"]["out_of_order_policy"] = "drop_stale"
+                self.assertEqual(cfg["vision"]["worker_threads"], 3)
+                _, st = req("GET", "/api/v1/status")
+                self.assertEqual(st["vision"]["desired_npu_core_mask"], "core0,core1,core2")
+                for count in (1, 2, 3):
+                    cfg["vision"].update(inference_mode="single_core" if count == 1 else "multi_core",
+                                         worker_threads=count, target_fps_limit=60 if count == 1 else 0,
+                                         out_of_order_policy="reorder_strict" if count == 2 else "drop_stale")
+                    self.assertEqual(req("PUT", "/api/v1/config", cfg)[0], 200)
+                    _, cfg = req("GET", "/api/v1/config")
+                    _, st = req("GET", "/api/v1/status")
+                    self.assertEqual(st["vision"]["actual_worker_threads"], count)
+                    self.assertEqual(st["vision"]["desired_npu_core_mask"], ",".join(f"core{i}" for i in range(count)))
+                    self.assertEqual(cfg["vision"]["target_fps_limit"], 60 if count == 1 else 0)
+                    self.assertEqual(st["vision"]["out_of_order_policy"], "reorder_strict" if count == 2 else "drop_stale")
                 cfg["tracker"]["enabled"] = False
                 code, _ = req("PUT", "/api/v1/config", cfg)
                 self.assertEqual(code, 200)

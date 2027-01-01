@@ -22,12 +22,15 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "m0"))
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "board"))
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 
 from rknn_model_check import (  # noqa: E402
@@ -40,6 +43,7 @@ from rknn_model_check import (  # noqa: E402
     decode_yolov5_flat,
     validate_manifest,
 )
+import convert_model  # noqa: E402
 import dev_server  # noqa: E402
 
 
@@ -116,6 +120,19 @@ class MultiYoloDecoderAndManifestTests(unittest.TestCase):
         e2e = decode_yolo26_end2end_xyxy(e2e_rows, self.classes, 0.25, self.roi, self.lb, 1920, 1080)
         self.assertEqual(len(e2e), 1)
         self.assertEqual(e2e[0].class_id, 1)
+
+    def test_160_stride_32_decodes_to_original_roi(self) -> None:
+        roi = compute_roi_px(1920, 1080, "center_px", 0, 0, 1, 1, 320, 320)
+        lb = compute_letterbox(roi.width, roi.height, 160, 160)
+        scores = [-128] * 25
+        scores[12] = -10
+        boxes, skipped = decode_yolo26_direct_3branch_i8(
+            [4] * (4 * 25), 0, 0.25, scores, -128, 1.0 / 127,
+            5, 5, 32, ["person"], 0.25, 0.45, roi, lb, 1920, 1080,
+        )
+        self.assertEqual((len(boxes), skipped), (1, 24))
+        box = boxes[0]
+        self.assertEqual((box.x1, box.y1, box.x2, box.y2), (896, 476, 1024, 604))
 
     def test_yolov5_flat_and_anchor_3branch(self) -> None:
         rows = [
@@ -197,6 +214,50 @@ class BoardConvertScriptTests(unittest.TestCase):
                 self.assertEqual(rc, 0, f"{tag}: {evs}")
                 self.assertTrue(any("参数校验通过" in str(e.get("message", "")) for e in evs), f"{tag}: {evs}")
                 self.assertTrue(any("已就绪" in str(e.get("message", "")) for e in evs), f"{tag}: {evs}")
+
+    def test_160_metadata_and_fixed_onnx_size(self) -> None:
+        def tensor(*shape):
+            dims = [SimpleNamespace(HasField=lambda _: True, dim_value=d) for d in shape]
+            value = SimpleNamespace(shape=SimpleNamespace(dim=dims))
+            return SimpleNamespace(type=SimpleNamespace(HasField=lambda _: True, tensor_type=value))
+
+        graph = SimpleNamespace(input=[tensor(1, 3, 160, 160)], output=[tensor(1, 84, 525)])
+        onnx = SimpleNamespace(load=lambda _, **kwargs: SimpleNamespace(graph=graph, metadata_props=[]))
+        pt = SimpleNamespace(YOLO=lambda _: SimpleNamespace(names=["item"], overrides={"imgsz": [160, 160]}))
+        with patch.dict(sys.modules, {"onnx": onnx, "ultralytics": pt}):
+            self.assertEqual(convert_model.inspect_model_file(Path("demo.pt"))["input_size"], 160)
+            info = convert_model.inspect_model_file(Path("demo.onnx"))
+            self.assertEqual((info["input_size"], info["num_classes"], info["output_layout"]),
+                             (160, 80, "yolov8_xywh_cls_flat"))
+            with self.assertRaisesRegex(ValueError, "160×160.*320×320"):
+                convert_model.inspect_onnx_metadata(Path("demo.onnx"), "yolov8", expected_size=320)
+            graph.input = [tensor(1, 3, 320, 320)]
+            with self.assertRaisesRegex(ValueError, "320×320.*160×160"):
+                convert_model.inspect_onnx_metadata(Path("demo.onnx"), "yolov8", expected_size=160, input_only=True)
+
+    def test_160_simulated_package_and_size_guards(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "demo.onnx"
+            source.write_bytes(b"SIMULATION_INPUT")
+            for size in (128, 160, 176, 192, 1280, 1312):
+                with self.subTest(size=size):
+                    rc, events = self._run_convert([
+                        "--input", str(source), "--output-dir", tmp, "--id", f"demo-{size}",
+                        "--arch", "yolov8", "--size", str(size), "--dry-run-sim",
+                    ])
+                    if size in (128, 176, 1312):
+                        self.assertEqual(rc, 2, events)
+                        self.assertIn("160..1280", events[-1]["message"])
+                        continue
+                    self.assertEqual(rc, 0, events)
+                    self.assertTrue(events[-1]["simulated"])
+                    manifest = json.loads(Path(events[-1]["manifest_path"]).read_text(encoding="utf-8"))
+                    self.assertEqual((manifest["input"]["width"], manifest["input"]["height"]), (size, size))
+                    self.assertEqual(manifest["manifest_sha256"], convert_model.canonical_manifest_sha256(manifest))
+                    schema = json.loads((REPO_ROOT / "schemas" / "model_manifest.schema.json").read_text(encoding="utf-8"))
+                    self.assertFalse(manifest.keys() - schema["properties"].keys())
+                    ok, errors = validate_manifest(manifest, events[-1]["rknn_path"])
+                    self.assertTrue(ok, errors)
 
     def test_convert_onnx_dry_run_and_int8_guard(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -304,6 +365,7 @@ class DevServerModelConvertApiTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as ctx:
             urlopen(bad_req, timeout=5)
         self.assertEqual(ctx.exception.code, 400)
+        ctx.exception.close()
 
         # 上传 yolo11 .onnx 并轮询直到任务完成、模型注册且可切换
         qs = urlencode({
@@ -311,7 +373,7 @@ class DevServerModelConvertApiTests(unittest.TestCase):
             "id": "cust-yolo11n-fp16",
             "arch": "yolo11",
             "precision": "fp16",
-            "size": "416",
+            "size": "160",
             "color_order": "RGB",
             "classes": "person,helmet",
         })
@@ -342,6 +404,7 @@ class DevServerModelConvertApiTests(unittest.TestCase):
         added = next((m for m in models_after["models"] if m["id"] == "cust-yolo11n-fp16"), None)
         self.assertIsNotNone(added)
         self.assertEqual(added["arch"], "yolo11")
+        self.assertEqual((added["input"]["width"], added["input"]["height"]), (160, 160))
         self.assertEqual(added["classes"], ["person", "helmet"])
 
         sw = self._json_req("POST", "/api/v1/models/switch", {"model_id": "cust-yolo11n-fp16"})

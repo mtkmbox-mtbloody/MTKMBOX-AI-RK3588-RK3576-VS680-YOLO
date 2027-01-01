@@ -338,8 +338,14 @@ int main() {
 
     // 9. 多核推理池零竞态与 DropStale 防乱序验证：慢旧帧 #1 晚于快新帧 #2 完成时必须被丢弃，帧号严格单调递增
     class DelayedMockBackend final : public IInferenceBackend {
+        NpuCoreMode core = NpuCoreMode::Auto;
     public:
-        bool load(const ModelSpec&, std::string&) override { return true; }
+        bool load(const ModelSpec& spec, std::string&) override {
+            core = spec.npu_core_mode;
+            return true;
+        }
+        NpuCoreMode actual_core_mask() const override { return core; }
+        bool core_mask_applied() const override { return true; }
         void unload() override {}
         bool infer(const VideoFrame& frame, const InferenceParams&, DetectionFrame& out, std::string& err) override {
             if (frame.frame_id == 999) {
@@ -369,7 +375,21 @@ int main() {
     mock_spec.id = "mock";
     mock_spec.input_width = 320;
     mock_spec.input_height = 320;
+    assert(requested_core_summary(1, NpuCoreMode::Core1) == "core1");
+    assert(requested_core_summary(2, NpuCoreMode::Core0) == "core0,core1");
+    assert(requested_core_summary(3, NpuCoreMode::Core0) == "core0,core1,core2");
     InferencePoolConfig pcfg;
+    pcfg.multi_core = true;
+    pcfg.worker_threads = 3;
+    assert(pcfg.ooo_policy == OutOfOrderPolicy::DropStale);
+    assert(pool.start(mock_spec, pcfg, err));
+    assert(pool.active_worker_count() == 3 && pool.actual_core_mask_summary() == "core0,core1,core2");
+    pool.stop();
+    pcfg.multi_core = false;
+    mock_spec.npu_core_mode = NpuCoreMode::Core1;
+    assert(pool.start(mock_spec, pcfg, err));
+    assert(pool.active_worker_count() == 1 && pool.actual_core_mask_summary() == "core1");
+    pool.stop();
     pcfg.multi_core = true;
     pcfg.worker_threads = 2;
     pcfg.ooo_policy = OutOfOrderPolicy::DropStale;
